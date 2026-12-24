@@ -9,7 +9,7 @@ description = "A calm, local-first Windows task manager"
 readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "MIT"}
-dependencies = ["PySide6>=6.6,<7"]
+dependencies = ["PySide6>=6.6,<7", "tzdata>=2024.1"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<9", "PyInstaller>=6,<7"]

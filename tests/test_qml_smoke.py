@@ -1,4 +1,5 @@
 from pathlib import Path
+from time import sleep
 
 from PySide6.QtCore import QMetaObject, QObject, Qt, QUrl
 from PySide6.QtQml import QQmlApplicationEngine
@@ -10,15 +11,24 @@ from app.strings import STRINGS
 from app.viewmodels import AppViewModel
 from app.viewmodels.settings_viewmodel import SettingsViewModel
 from app.settings import Settings
+from app.services.agenda_client import CredentialStore
+from app.viewmodels.agenda_sync import AgendaSyncViewModel
 
 
-def test_main_qml_loads(repository, tmp_path: Path):
+def test_main_qml_loads(repository, tmp_path: Path, monkeypatch):
     application = QApplication.instance() or QApplication([])
     engine = QQmlApplicationEngine()
     warnings = []
     engine.warnings.connect(lambda items: warnings.extend(item.toString() for item in items))
-    engine.rootContext().setContextProperty("appViewModel", AppViewModel(repository))
-    engine.rootContext().setContextProperty("settingsViewModel", SettingsViewModel(Settings(tmp_path / "settings.json"), tmp_path / "PourTask.exe"))
+    settings = Settings(tmp_path / "settings.json")
+    store = CredentialStore(tmp_path / "test.dpapi")
+    monkeypatch.setattr(store, "save", lambda token: None)
+    monkeypatch.setattr("app.viewmodels.agenda_sync.fetch_events", lambda token, cancelled: [])
+    sync = AgendaSyncViewModel(repository.database, settings, store)
+    model = AppViewModel(repository, sync)
+    preferences = SettingsViewModel(settings, tmp_path / "PourTask.exe")
+    engine.rootContext().setContextProperty("appViewModel", model)
+    engine.rootContext().setContextProperty("settingsViewModel", preferences)
     engine.rootContext().setContextProperty("strings", STRINGS)
     engine.rootContext().setContextProperty("appVersion", __version__)
     engine.rootContext().setContextProperty(
@@ -30,6 +40,21 @@ def test_main_qml_loads(repository, tmp_path: Path):
     qml = Path(__file__).parents[1] / "app" / "qml" / "Main.qml"
     engine.load(QUrl.fromLocalFile(str(qml)))
     assert engine.rootObjects(), "\n".join(warnings)
+    model.setView("settings")
+    window = engine.rootObjects()[0]
+    QTest.qWait(80)
+    token = window.findChild(QObject, "agendaToken")
+    assert token and token.property("visible"), warnings
+    token.setProperty("text", "a" * 64)
+    assert "aaaa" not in token.property("displayText")
+    assert QMetaObject.invokeMethod(window.findChild(QObject, "agendaConnect"), "clicked")
+    for _ in range(100):
+        if sync.connected: break
+        application.processEvents()
+        sleep(0.02)
+    assert sync.connected and sync.lastSuccess and not token.property("text"), sync.status
+    assert not [w for w in warnings if "AgendaSettings" in w and "style" not in w]
+    sync.shutdown()
     engine.rootObjects()[0].close()
     application.processEvents()
 
@@ -140,6 +165,8 @@ def test_new_task_editor_and_pickers_are_interactive(repository, tmp_path: Path)
     QTest.keyClick(window, Qt.Key_Return, Qt.KeyboardModifier.ControlModifier)
     application.processEvents()
     assert [task.title for task in repository.all()] == ["Keyboard task"]
+    assert not view_model.hasUnsavedChanges
+    assert not view_model.unsavedPromptVisible
 
     new_button.clicked.emit()
     application.processEvents()

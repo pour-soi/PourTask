@@ -1,86 +1,61 @@
 import QtQuick
-import QtQuick.Layouts
+import QtQuick.Controls
 import "../theme"
 
 Rectangle {
     id: row
     objectName: "widgetTaskRow"
-    required property string taskId
-    required property string title
-    required property bool completed
-    required property string displayDate
-    required property string dateKind
-    signal toggled(bool completed)
-    signal opened()
+    required property var modelData
+    required property int stageWidth
+    signal enrollChangedByUser(bool checked)
+    signal exitChangedByUser(bool checked)
     signal interactionChanged(bool active)
-    property bool completionPending: false
 
     width: ListView.view ? ListView.view.width : 0
-    height: Theme.widgetTaskRowHeight
-    visible: true
-    opacity: 1
     z: 2
     radius: Theme.rSmall
-    color: mouse.containsMouse ? Theme.hover : "transparent"
+    color: hover.hovered ? Theme.hover : "transparent"
+    HoverHandler { id: hover }
 
-    RowLayout {
-        anchors.fill: parent
+    Text {
+        objectName: "widgetTaskTitle"
+        anchors.left: parent.left
         anchors.leftMargin: Theme.s4
-        anchors.rightMargin: Theme.s4
-        spacing: Theme.s4
-
-        TaskCheckBox {
-            id: completionBox
-            indicatorSize: 16
-            implicitWidth: Theme.widgetHeaderHeight
-            implicitHeight: Theme.widgetHeaderHeight
-            checked: row.completed
-            onToggled: {
-                if (checked) {
-                    row.completionPending = true
-                    completionFade.restart()
-                } else {
-                    row.toggled(false)
-                }
-            }
-            onPressedChanged: row.interactionChanged(pressed)
-            Accessible.name: "Complete " + row.title
-        }
-        Text {
-            objectName: "widgetTaskTitle"
-            text: row.title
-            color: Theme.text
-            font.pixelSize: Theme.bodyText
-            elide: Text.ElideRight
-            maximumLineCount: 1
-            Layout.fillWidth: true
-        }
-        Text {
-            visible: row.dateKind === "Deadline" && row.displayDate !== ""
-            text: row.displayDate
-            color: Theme.secondary
-            font.pixelSize: Theme.metadata
-        }
+        anchors.right: enroll.left
+        anchors.verticalCenter: parent.verticalCenter
+        text: row.modelData.title
+        textFormat: Text.PlainText
+        color: Theme.text
+        font.pixelSize: Theme.bodyText
+        elide: Text.ElideRight
+        maximumLineCount: 1
     }
 
-    SequentialAnimation {
-        id: completionFade
-        NumberAnimation { target: row; property: "opacity"; to: 0.35; duration: 90 }
-        ScriptAction {
-            script: {
-                row.toggled(true)
-                row.completionPending = false
-            }
-        }
+    TaskCheckBox {
+        id: enroll
+        objectName: "widgetEnroll"
+        anchors.right: exitBox.left
+        width: row.stageWidth
+        height: parent.height
+        indicatorSize: 16
+        checked: row.modelData.enrolled
+        onToggled: row.enrollChangedByUser(checked)
+        onPressedChanged: row.interactionChanged(pressed)
+        Accessible.name: "Enroll " + row.modelData.title
+        ToolTip.visible: hovered && checked
+        ToolTip.text: row.modelData.enrolledDate
     }
-
-    MouseArea {
-        id: mouse
-        anchors.fill: parent
-        anchors.leftMargin: 32
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: row.opened()
-        onPressedChanged: row.interactionChanged(pressed || completionBox.pressed)
+    TaskCheckBox {
+        id: exitBox
+        objectName: "widgetExit"
+        anchors.right: parent.right
+        width: row.stageWidth
+        height: parent.height
+        indicatorSize: 16
+        enabled: row.modelData.enrolled
+        opacity: enabled ? 1 : 0.35
+        onToggled: row.exitChangedByUser(checked)
+        onPressedChanged: row.interactionChanged(pressed)
+        Accessible.name: "Exit " + row.modelData.title
     }
 }

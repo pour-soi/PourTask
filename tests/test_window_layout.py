@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QMetaObject, QObject, QPoint, QUrl
+from PySide6.QtCore import QMetaObject, QObject, QPoint, Qt, QUrl
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
@@ -9,6 +9,8 @@ from PySide6.QtWidgets import QApplication
 from shiboken6 import getCppPointer, wrapInstance
 
 from app import __version__
+from app.database.agenda import reconcile
+from test_agenda_events import event
 from app.settings import Settings
 from app.strings import STRINGS
 from app.viewmodels import AppViewModel
@@ -70,6 +72,15 @@ def test_main_window_resizes_collapses_and_hides_settings_search(repository, tmp
     sidebar = window.findChild(QObject, "sidebarPanel")
     task_panel = window.findChild(QObject, "taskListPanel")
     details = window.findChild(QObject, "detailsPanel")
+    assert view_model.currentView == "tasks" and not sidebar.property("visible")
+    assert not details.property("visible")
+    repository.create("Previous entry")
+    view_model.setView("settings")
+    previous = window.findChild(QObject, "previousTasksButton")
+    assert previous.property("visible")
+    previous.clicked.emit()
+    QTest.qWait(75)
+    assert view_model.currentView == "previous"
     window.setProperty("width", 720)
     application.processEvents()
     assert sidebar.property("width") >= 130
@@ -101,7 +112,7 @@ def test_main_window_resizes_collapses_and_hides_settings_search(repository, tmp
     search = window.findChild(QObject, "taskSearchField")
     assert not search.property("visible")
     about_version = window.findChild(QObject, "aboutVersionText")
-    assert about_version.property("text") == "PourTask 1.2.0"
+    assert about_version.property("text") == "PourTask 2.0.0"
 
     widget.close()
     window.close()
@@ -147,10 +158,10 @@ def test_widget_defaults_compact_restore_and_quick_add(repository, tmp_path):
     application, engine, view_model, settings, window, widget = _load_main_and_widget(repository, tmp_path)
     widget.show()
     application.processEvents()
-    assert widget.property("width") == 260
-    assert widget.property("height") == 160
+    assert widget.property("width") == 300
+    assert widget.property("height") == 430
     assert widget.property("minimumWidth") == 220
-    assert widget.property("minimumHeight") == 115
+    assert widget.property("minimumHeight") == 220
     assert widget.findChild(QObject, "widgetDragArea")
     assert widget.findChild(QObject, "widgetLeftResizeHandle")
     assert widget.findChild(QObject, "widgetBottomResizeHandle")
@@ -168,6 +179,7 @@ def test_widget_defaults_compact_restore_and_quick_add(repository, tmp_path):
     assert widget.property("height") == 70
     assert widget.property("minimumHeight") == 60
     assert not widget.findChild(QObject, "widgetTaskList").property("visible")
+    assert not widget.findChild(QObject, "widgetAppointmentList").property("visible")
     assert not widget.findChild(QObject, "widgetQuickAdd").property("visible")
 
     compact.clicked.emit()
@@ -185,10 +197,9 @@ def test_widget_defaults_compact_restore_and_quick_add(repository, tmp_path):
     quick_add.setProperty("text", "Widget task")
     quick_add.accepted.emit()
     application.processEvents()
-    created = repository.all()
+    created = repository.people()
     assert len(created) == 1
-    assert created[0].scheduled_date == date.today()
-    assert created[0].assigned_month == date.today().strftime("%Y-%m")
+    assert not created[0]["enrolled"] and not created[0]["exited"]
     assert quick_add.property("text") == ""
 
     task_list = widget.findChild(QObject, "widgetTaskList")
@@ -197,17 +208,24 @@ def test_widget_defaults_compact_restore_and_quick_add(repository, tmp_path):
     assert len(rows) == 1, "\n".join(engine._warnings)
     title = rows[0].findChild(QObject, "widgetTaskTitle")
     assert title.property("text") == "Widget task"
-    assert rows[0].property("height") == 30
+    assert rows[0].property("height") >= 22
     assert rows[0].property("width") > 0
     assert rows[0].property("visible")
     assert rows[0].property("opacity") == 1
     assert task_list.property("width") > 0
     assert task_list.property("height") >= 30
-    assert task_list.property("contentHeight") >= 30
-    rows[0].toggled.emit(True)
+    assert task_list.property("contentHeight") == rows[0].property("height")
+    assert not rows[0].findChild(QObject, "widgetExit").property("enabled")
+    enroll = _visual_items_with_name(task_list, "widgetEnroll")[0]
+    QTest.mouseClick(widget, Qt.LeftButton, Qt.NoModifier, enroll.mapToScene(enroll.boundingRect().center()).toPoint())
+    QTest.qWait(50)
+    assert task_list.property("count") == 1 and repository.people()[0]["enrolled"]
+    exit_box = _visual_items_with_name(task_list, "widgetExit")[0]
+    assert exit_box.property("enabled")
+    QTest.mouseClick(widget, Qt.LeftButton, Qt.NoModifier, exit_box.mapToScene(exit_box.boundingRect().center()).toPoint())
     application.processEvents()
     assert task_list.property("count") == 0
-    assert repository.get(created[0].id).completed
+    assert repository.people()[0]["exited"] and len(view_model.finishedPeople) == 1
 
     widget.close()
     window.close()
@@ -220,8 +238,8 @@ def test_layout_settings_round_trip(tmp_path):
     view_model = SettingsViewModel(settings, tmp_path / "PourTask.exe")
     view_model.setMainSplitters(154.4, 326.2, 479.8)
     view_model.setEditorCollapsed(True)
-    view_model.setWidgetExpandedSize(305, 215)
-    view_model.setWidgetGeometry(90, 110, 305, 215)
+    view_model.setWidgetExpandedSize(305, 315)
+    view_model.setWidgetGeometry(90, 110, 305, 315)
     view_model.setWidgetCompact(True)
     view_model.setWidgetAlwaysOnTop(True)
     view_model.setWidgetLockPosition(True)
@@ -238,8 +256,8 @@ def test_layout_settings_round_trip(tmp_path):
         "sidebar": 154, "task": 326, "editor": 480,
     }
     assert restored.values["editor_collapsed"] is True
-    assert restored.values["widget_expanded_size"] == {"width": 305, "height": 215}
-    assert restored.values["widget_geometry"] == {"x": 90, "y": 110, "width": 305, "height": 215}
+    assert restored.values["widget_expanded_size"] == {"width": 305, "height": 315}
+    assert restored.values["widget_geometry"] == {"x": 90, "y": 110, "width": 305, "height": 315}
     assert restored.values["widget_compact"] is True
     assert restored.values["widget_always_on_top"] is True
     assert restored.values["widget_lock_position"] is True
@@ -276,6 +294,33 @@ def test_editor_auto_collapse_preserves_unsaved_content(repository, tmp_path):
     del engine
 
 
+def test_editor_navigation_opens_one_prompt_and_cancel_preserves_draft(repository, tmp_path):
+    application, engine, view_model, settings, window, widget = _load_main_and_widget(
+        repository, tmp_path
+    )
+    window.findChild(QObject, "newTaskButton").clicked.emit()
+    title = window.findChild(QObject, "taskTitleField")
+    title.setProperty("text", "Keep this navigation draft")
+    application.processEvents()
+
+    assert view_model.hasUnsavedChanges
+    assert not view_model.setView("settings")
+    assert not view_model.setView("inbox")
+    application.processEvents()
+    prompt = window.findChild(QObject, "unsavedChangesDialog")
+    assert prompt and prompt.property("opened")
+    assert view_model.currentView == "today"
+
+    view_model.resolveUnsavedChanges("cancel")
+    application.processEvents()
+    assert not prompt.property("opened")
+    assert view_model.draft["title"] == "Keep this navigation draft"
+
+    view_model.setView("settings")
+    view_model.resolveUnsavedChanges("discard")
+    widget.close(); window.close(); application.processEvents(); del engine
+
+
 def test_widget_empty_multiple_and_long_titles_render_compactly(repository, tmp_path):
     application, engine, view_model, settings, window, widget = _load_main_and_widget(
         repository, tmp_path
@@ -293,11 +338,11 @@ def test_widget_empty_multiple_and_long_titles_render_compactly(repository, tmp_
     titles = [
         "First task",
         "Second task",
-        "A very long Today task title that must be elided inside the small widget",
+        "A very long name that must be elided inside the small widget",
     ]
     for title in titles:
-        assert view_model.addTodayTask(title)
-    widget.setProperty("height", 260)
+        assert view_model.addPerson(title)
+    widget.setProperty("height", 330)
     QTest.qWait(50)
     application.processEvents()
 
@@ -314,7 +359,7 @@ def test_widget_empty_multiple_and_long_titles_render_compactly(repository, tmp_
     long_item = next(item for item in title_items if item.property("text") == titles[-1])
     assert long_item.property("truncated")
     for index in range(4, 11):
-        assert view_model.addTodayTask(f"Task {index}")
+        assert view_model.addPerson(f"Task {index}")
     application.processEvents()
     assert task_list.property("count") == 10
     assert task_list.property("contentHeight") >= 300
@@ -330,17 +375,17 @@ def test_widget_default_size_paints_real_task_rows(repository, tmp_path):
         repository, tmp_path
     )
     for title in ("Task A", "Task B"):
-        assert view_model.addTodayTask(title)
+        assert view_model.addPerson(title)
     widget.show()
     QTest.qWait(100)
     application.processEvents()
 
     task_list = widget.findChild(QObject, "widgetTaskList")
     rows = _visual_items_with_name(task_list, "widgetTaskRow")
-    assert widget.property("height") == 160
+    assert widget.property("height") == 430
     assert task_list.property("count") == 2
     assert task_list.property("height") >= 61
-    assert task_list.property("contentHeight") >= 61
+    assert task_list.property("contentHeight") >= 60
     assert len(rows) == 2
     assert all(row.property("width") == task_list.property("width") for row in rows)
     assert all(row.property("height") == 30 for row in rows)
@@ -367,11 +412,51 @@ def test_widget_default_size_paints_real_task_rows(repository, tmp_path):
     del engine
 
 
+def test_widget_scrolling_is_independent_and_capped_at_five_rows(repository, tmp_path):
+    events = []
+    for n in range(10):
+        day = date.today() + timedelta(days=n + 2)
+        events.append(event(title=f"Visit {n}", starts_at=f"{day}T15:00:00Z",
+                            ends_at=f"{day}T16:00:00Z", intended_local_start=f"{day}T15:00:00",
+                            intended_local_end=f"{day}T16:00:00", timezone="UTC"))
+        repository.add_person(f"Name {n}")
+    reconcile(repository.database, list(reversed(events)))
+    application, engine, vm, _, window, widget = _load_main_and_widget(repository, tmp_path)
+    widget.show()
+    QTest.qWait(100)
+    tasks = widget.findChild(QObject, "widgetTaskList")
+    visits = widget.findChild(QObject, "widgetAppointmentList")
+    assert [entry["title"] for entry in vm.appointments] == [e["title"] for e in events]
+    assert _visual_items_with_name(visits, "widgetAppointmentTitle")[0].property("text") == "Visit 0"
+    for view in (tasks, visits):
+        assert view.property("count") == 10
+        assert view.property("height") == 5 * 30
+    widget.setProperty("height", 550)
+    QTest.qWait(300)
+    for view in (tasks, visits):
+        assert view.property("height") == view.property("contentHeight") / 2
+        QTest.wheelEvent(widget, QPoint(80, int(view.property("y")) + 25), QPoint(0, -120))
+        QTest.qWait(400)
+        assert view.property("contentY") > 0
+        if view is tasks:
+            assert visits.property("contentY") == 0
+            first_scroll = tasks.property("contentY")
+    assert tasks.property("contentY") == first_scroll
+    vm.setEnrolled(vm.people[5]["taskId"], True)
+    QTest.qWait(100)
+    assert tasks.property("contentY") == first_scroll
+    assert visits.property("contentY") > 0
+    widget.close()
+    window.close()
+    application.processEvents()
+    del engine
+
+
 def test_widget_hover_expansion_is_delayed_temporary_and_guarded(repository, tmp_path):
     application, engine, view_model, settings, window, widget = _load_main_and_widget(
         repository, tmp_path
     )
-    settings.setWidgetExpandedSize(290, 190)
+    settings.setWidgetExpandedSize(290, 290)
     settings.setWidgetCompact(True)
     settings.setWidgetExpandOnHover(True)
     widget.setProperty("height", 70)
@@ -393,7 +478,7 @@ def test_widget_hover_expansion_is_delayed_temporary_and_guarded(repository, tmp
     assert widget.property("hoverExpanded")
     assert settings.widgetCompact
     assert widget.property("width") == 290
-    assert widget.property("height") == 190
+    assert widget.property("height") == 290
 
     menu = widget.findChild(QObject, "widgetContextMenu")
     widget.setProperty("x", 500)
@@ -426,14 +511,14 @@ def test_widget_hover_expansion_is_delayed_temporary_and_guarded(repository, tmp
     assert not widget.property("hoverExpanded")
     assert settings.widgetCompact
     assert settings.widgetExpandedWidth == 290
-    assert settings.widgetExpandedHeight == 190
+    assert settings.widgetExpandedHeight == 290
     widget.setCompact(False)
     QTest.qWait(180)
     widget.hoverLeft()
     QTest.qWait(700)
     assert not settings.widgetCompact
     assert not widget.property("compact")
-    assert widget.property("height") == 190
+    assert widget.property("height") == 290
 
     widget.close()
     window.close()

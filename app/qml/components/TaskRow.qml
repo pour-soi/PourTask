@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../theme"
 
@@ -41,12 +42,14 @@ Rectangle {
             Layout.fillWidth: true
             spacing: row.compact ? 0 : 2
             Text {
-                text: row.title; color: Theme.text; font.pixelSize: Theme.taskTitle; font.weight: Font.DemiBold
+                text: row.title; textFormat: Text.PlainText
+                color: Theme.text; font.pixelSize: Theme.taskTitle; font.weight: Font.DemiBold
                 font.strikeout: row.completed; elide: Text.ElideRight; Layout.fillWidth: true
                 maximumLineCount: row.compact ? 1 : 2
             }
             RowLayout {
                 visible: !row.compact
+                Layout.fillWidth: true
                 spacing: Theme.s8
                 Rectangle {
                     visible: row.warning.length > 0
@@ -54,7 +57,13 @@ Rectangle {
                     radius: Theme.rSmall; color: Theme.warningBg
                     Text { id: warningText; anchors.centerIn: parent; text: row.warning; color: Theme.warning; font.pixelSize: Theme.metadata; font.weight: Font.DemiBold }
                 }
-                Text { text: row.displayDate ? row.dateKind + "  " + row.displayDate : row.dateKind; color: Theme.secondary; font.pixelSize: Theme.metadata }
+                Text {
+                    text: row.displayDate ? row.dateKind + "  " + row.displayDate : row.dateKind
+                    color: Theme.secondary; font.pixelSize: Theme.metadata
+                    Layout.fillWidth: true; elide: Text.ElideRight
+                    ToolTip.visible: truncated && mouse.containsMouse
+                    ToolTip.text: text
+                }
             }
         }
     }

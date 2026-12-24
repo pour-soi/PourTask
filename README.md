@@ -22,86 +22,50 @@
   <a href="README_CN.md">简体中文</a>
 </p>
 
-![PourTask showing Today tasks and task details](docs/images/pourtask-hero.png)
+![The Tasks list with Enroll and Exit columns](docs/images/pourtask-main.png)
 
-PourTask keeps everyday planning close at hand without asking you to create an account or move your tasks to a cloud service. Capture work in Inbox, focus on Today, plan by month, and make changes in a responsive editor that stays out of the way when you do not need it.
+PourTask keeps a local list of people moving through two steps, **Enroll** and **Exit**. Add a name today and finish the second step next month. Each check records its own date. If you use PourAgenda, you can see upcoming appointments alongside your list.
 
-## Download
+## Download v2.0.0
 
-Get the current stable release from the [PourTask Releases page](https://github.com/pour-soi/PourTask/releases/latest).
-
-| Choose | Best for |
+| Windows download | How to use it |
 | --- | --- |
-| **Windows Setup** — `PourTask-v1.2.0-Windows-Setup.exe` | A normal installation with Start Menu integration and optional desktop shortcut |
-| **Portable ZIP** — `PourTask-v1.2.0-Windows.zip` | Running PourTask from an extracted folder without an installer |
+| [Windows Setup](https://github.com/pour-soi/PourTask/releases/download/v2.0.0/PourTask-v2.0.0-Windows-Setup.exe) | Run the installer to add PourTask to your Start menu. |
+| [Portable ZIP](https://github.com/pour-soi/PourTask/releases/download/v2.0.0/PourTask-v2.0.0-Windows.zip) | Extract the archive and keep `PourTask.exe` beside its `_internal` folder. |
 
-For the portable edition, keep `PourTask.exe` beside its `_internal` folder. Windows may show an unknown-publisher warning because PourTask is not currently code-signed.
+See the [release notes and checksums](https://github.com/pour-soi/PourTask/releases/tag/v2.0.0). Windows may show an unknown-publisher warning for unsigned builds.
 
-## Screenshots
+**Upgrading from v1?** Open the old version and choose **Settings → Local Data → Export Backup** before starting v2. Keep that backup separately. The new version upgrades your local database, and v1 cannot open the upgraded database. Your original tasks and completion history remain under **Settings → Local Data → Previous tasks**.
 
-### A focused place for today
+## Track a name from Enroll to Exit
 
-![PourTask main window with the Task Details panel collapsed](docs/images/pourtask-main.png)
+1. In **Tasks**, type a name and press **Enter**. People with the same name have separate records. Click a name to rename or delete that entry.
+2. Check **Enroll** when the first step is done. People still waiting to enroll stay at the top. Within each group, the list follows the order you added people.
+3. Check **Exit** to move the entry to **Completed**. To correct a mistake, expand **Completed** in the main window and clear **Exit**.
 
-The task list can take the full working area when you want a quiet overview. Select a task—or choose **New Task**—and the editor returns with your draft intact.
-
-### Details that adapt to the space
-
-![PourTask responsive task editor at a narrow panel width](docs/images/pourtask-responsive-editor.png)
-
-The editor reflows around its actual panel width. Notes, dates, month assignment, and actions remain readable and reachable as the splitters move.
-
-### Desktop behavior in one place
-
-![PourTask Settings showing startup, desktop widget, and local backup controls](docs/images/pourtask-settings.png)
-
-Settings keep Windows startup, widget visibility, position recovery, and local backup controls clear without crowding the main task workflow.
-
-## Features
-
-- **Inbox, Today, and Month** — move naturally from quick capture to daily focus and longer-range planning.
-- **Complete task details** — add notes, schedule dates, due dates, and an assigned month before saving.
-- **Flexible date entry** — type familiar U.S. dates or choose them from built-in calendar and month pickers.
-- **Fast search** — find text across task titles and notes.
-- **Completion and undo** — finish, restore, or delete tasks without losing the flow of your list.
-- **Local backups** — export a backup and validate replacement data before it is used.
-- **Windows integration** — tray controls, optional startup, remembered geometry, and single-instance behavior.
-- **Keyboard-friendly editing** — navigate, create, save, cancel, search, and undo with shortcuts.
-
-## Desktop Widget
+## Desktop widget
 
 <p align="center">
-  <img src="docs/images/pourtask-widget.png" width="390" alt="PourTask desktop widget showing three Today tasks">
+  <img src="docs/images/pourtask-widget.png" width="390" alt="Desktop widget with active names above upcoming appointments">
 </p>
 
-The desktop widget is a small view of Today—not a miniature copy of the full application.
+Turn on **Settings → Desktop Widget**. Check off either step directly on the desktop. The top section shows active names and the bottom section shows appointments. Each shows up to five entries at a time and scrolls independently.
 
-- See real Today task titles at a glance.
-- Complete tasks without opening the main window.
-- Add a task from a compact inline field.
-- Switch between Compact and Expanded modes.
-- Optionally expand after a short hover.
-- Recover the widget with **Show Widget** or **Reset Position**.
+## Appointments from PourAgenda
 
-Changes stay synchronized with the main window without continuous polling.
+![Upcoming appointments in PourTask](docs/images/pourtask-appointments.png)
 
-## Responsive Layout
+In **Settings → PourAgenda Sync**, paste a personal read-only token issued by PourAgenda. **Test connection** checks access without saving the token or importing appointments. Choose **Connect** to start syncing. Keep the same PourAgenda account for each local database, including when replacing a token.
 
-PourTask is designed to resize like desktop software should. The sidebar, task list, and editor use two draggable splitters, remember their positions, and adapt from the 720 × 520 minimum window through maximized layouts.
+With automatic sync enabled, PourTask refreshes on startup and every five minutes while running. **Appointments** lists ongoing and upcoming events in time order. Hover over a title to see its time. The current feed omits private notes. Changes to your names and checkmarks stay on this PC.
 
-The editor can collapse manually or make room automatically when the window becomes too narrow. Draft content remains intact, and saved window geometry is recovered safely when monitor or DPI arrangements change.
+You can work offline with your local list and the last successful import. **Disconnect** removes the saved token and keeps local data. See the [setup and data guide in Chinese](docs/POURAGENDA-SYNC.md).
 
-## Local-first Philosophy
+## Local data and privacy
 
-Your tasks belong on your computer.
+Both editions use the current Windows user's `%LOCALAPPDATA%\PourTask` folder. You can manage names without an account or a network connection. No telemetry or automatic log uploads are included.
 
-- No account is required.
-- Task data is stored in a local SQLite database.
-- There is no telemetry or automatic log upload.
-- PourTask does not include cloud or multi-device synchronization.
-- Backups, settings, and logs stay under `%LOCALAPPDATA%\PourTask`.
-
-Removing the application does not silently remove your task database.
+Backups can contain names and appointment details. Store them privately. Windows protects the optional read token separately from the database and its backups.
 
 ## Technology
 
@@ -118,7 +82,7 @@ python -m venv .venv
 .\scripts\run_dev.ps1
 ```
 
-Run the test suite with:
+Run the test suite
 
 ```powershell
 .\scripts\test.ps1

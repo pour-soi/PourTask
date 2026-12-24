@@ -25,4 +25,4 @@ def test_database_enables_wal_foreign_keys_and_schema_version(database):
     with database.connect() as connection:
         assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
         assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
-        assert connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 1
+        assert connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0] == 3

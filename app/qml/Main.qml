@@ -28,7 +28,13 @@ ApplicationWindow {
                                    ? settingsViewModel.mainEditorWidth : width * 0.50
     property bool layoutReady: false
     readonly property bool editorHasRoom: contentSplitView.width >= 520
-    readonly property bool searchRelevant: appViewModel.currentView !== "settings"
+    readonly property bool home: ["tasks", "appointments", "settings"].indexOf(appViewModel.currentView) >= 0
+    readonly property bool searchRelevant: !home
+
+    function focusName() {
+        if (appViewModel.setView("tasks"))
+            dashboard.focusName()
+    }
 
     Component.onCompleted: {
         layoutReady = true
@@ -49,6 +55,7 @@ ApplicationWindow {
         settingsViewModel.setEditorCollapsed(collapsed)
     }
     function persistSplitters() {
+        if (home) return
         lastSidebarWidth = sidebarPanel.width
         lastTaskWidth = taskListPanel.width
         if (detailsPanel.visible)
@@ -58,8 +65,7 @@ ApplicationWindow {
     }
     function openView(name) {
         appViewModel.clearMessage()
-        appViewModel.setView(name)
-        searchField.text = ""
+        if (appViewModel.setView(name)) searchField.text = ""
     }
     function startNewTask() {
         if (appViewModel.currentView === "settings")
@@ -69,7 +75,7 @@ ApplicationWindow {
         appViewModel.beginNewTask()
     }
     function collapseEditorIfNeeded(availableWidth) {
-        if (layoutReady && availableWidth < 520 && !editorCollapsed)
+        if (!home && layoutReady && availableWidth < 520 && !editorCollapsed)
             setEditorCollapsed(true)
     }
     function selectedMonthDate() {
@@ -77,6 +83,7 @@ ApplicationWindow {
         return new Date(Number(parts[0]), Number(parts[1]) - 1, 1)
     }
     function pageTitle() {
+        if (appViewModel.currentView === "previous") return "Previous tasks"
         if (appViewModel.currentView === "month")
             return Qt.formatDate(selectedMonthDate(), "MMMM yyyy")
         if (appViewModel.currentView === "search")
@@ -112,12 +119,29 @@ ApplicationWindow {
         return appViewModel.message.replace("鈥?", "").replace("Undo", "").trim()
     }
 
+    function syncUnsavedDialog() {
+        if (!appViewModel.unsavedPromptVisible) {
+            if (unsavedDialog.opened)
+                unsavedDialog.close()
+            return
+        }
+        if (!unsavedDialog.opened)
+            unsavedDialog.open()
+        else if (root.visible)
+            unsavedDialog.forceActiveFocus()
+    }
+
     onClosing: function(close) {
         if (settingsViewModel.minimizeToTray && trayAvailable) {
             close.accepted = false
             root.hide()
+        } else {
+            close.accepted = false
+            settingsViewModel.requestExit()
         }
     }
+
+    onVisibleChanged: if (visible) Qt.callLater(root.syncUnsavedDialog)
 
     Connections {
         target: appViewModel
@@ -134,6 +158,37 @@ ApplicationWindow {
             toastTimer.interval = appViewModel.message.indexOf("Undo") >= 0 ? 6500 : 3000
             toastTimer.restart()
         }
+        function onUnsavedChangesRequested() {
+            root.syncUnsavedDialog()
+        }
+    }
+
+    Dialog {
+        id: unsavedDialog
+        objectName: "unsavedChangesDialog"
+        modal: true
+        anchors.centerIn: parent
+        title: "Unsaved changes"
+        closePolicy: Popup.NoAutoClose
+        ColumnLayout {
+            Text {
+                text: "You have unsaved changes to this " + appViewModel.unsavedPromptContext
+                      + ".\nSave them before leaving?"
+                color: Theme.text
+            }
+            Text {
+                visible: appViewModel.draft.saveState === "failed"
+                text: "The task could not be saved. Cancel and review the highlighted fields."
+                color: Theme.danger
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                PrimaryButton { text: "Save"; onClicked: { var result = appViewModel.resolveUnsavedChanges("save"); if (result.ok) unsavedDialog.close() } }
+                DangerButton { text: "Discard"; onClicked: { appViewModel.resolveUnsavedChanges("discard"); unsavedDialog.close() } }
+                PourButton { text: "Cancel"; onClicked: { appViewModel.resolveUnsavedChanges("cancel"); unsavedDialog.close() } }
+            }
+        }
+        onOpened: forceActiveFocus()
     }
 
     Timer {
@@ -152,17 +207,17 @@ ApplicationWindow {
         onTriggered: appViewModel.clearMessage()
     }
 
-    Shortcut { sequence: "Ctrl+N"; onActivated: root.startNewTask() }
+    Shortcut { sequence: "Ctrl+N"; onActivated: root.focusName() }
     Shortcut {
         sequence: "Ctrl+F"
         enabled: root.searchRelevant
         onActivated: searchField.forceActiveFocus()
     }
-    Shortcut { sequence: "Ctrl+Z"; onActivated: appViewModel.undo() }
-    Shortcut { sequence: "Ctrl+1"; onActivated: root.openView("inbox") }
-    Shortcut { sequence: "Ctrl+2"; onActivated: root.openView("today") }
-    Shortcut { sequence: "Ctrl+3"; onActivated: root.openView("month") }
-    Shortcut { sequence: "Ctrl+4"; onActivated: root.openView("completed") }
+    Shortcut { sequence: "Ctrl+Z"; enabled: !root.home; onActivated: appViewModel.undo() }
+    Shortcut { sequence: "Ctrl+1"; onActivated: root.openView(root.home ? "tasks" : "inbox") }
+    Shortcut { sequence: "Ctrl+2"; onActivated: root.openView(root.home ? "appointments" : "today") }
+    Shortcut { sequence: "Ctrl+3"; enabled: !root.home; onActivated: root.openView("month") }
+    Shortcut { sequence: "Ctrl+4"; enabled: !root.home; onActivated: root.openView("completed") }
     Shortcut {
         sequence: "Escape"
         enabled: !detailsPanel.popupOpen
@@ -172,8 +227,17 @@ ApplicationWindow {
         }
     }
 
+    Dashboard {
+        id: dashboard
+        anchors.fill: parent
+        visible: root.home
+        onNavigate: name => root.openView(name)
+    }
+
     SplitView {
         id: mainSplitView
+        visible: !root.home || appViewModel.currentView === "settings"
+        anchors.topMargin: root.home ? dashboard.barHeight : 0
         objectName: "mainSplitView"
         anchors.fill: parent
         orientation: Qt.Horizontal
@@ -194,6 +258,7 @@ ApplicationWindow {
 
         Rectangle {
             id: sidebarPanel
+            visible: !root.home
             objectName: "sidebarPanel"
             SplitView.minimumWidth: 130
             SplitView.preferredWidth: root.lastSidebarWidth
@@ -248,6 +313,11 @@ ApplicationWindow {
                         }
                     }
                 }
+                PourButton {
+                    text: "Back to Tasks"
+                    Layout.fillWidth: true
+                    onClicked: root.openView("tasks")
+                }
                 Repeater {
                     model: [
                         { key: "inbox", label: strings.inbox, icon: "inbox", tip: "Inbox · Ctrl+1" },
@@ -291,6 +361,7 @@ ApplicationWindow {
 
             Rectangle {
                 id: header
+                visible: !root.home
                 Layout.fillWidth: true
                 Layout.preferredHeight: narrow ? 118 : 88
                 color: Theme.bg
@@ -343,7 +414,7 @@ ApplicationWindow {
                     PrimaryButton {
                         objectName: "newTaskButton"
                         text: "New Task"
-                        ToolTip.text: "New Task · Ctrl+N"
+                        ToolTip.text: "New Task"
                         Layout.alignment: Qt.AlignRight
                         onClicked: root.startNewTask()
                     }
@@ -461,7 +532,7 @@ ApplicationWindow {
                                 SettingsSection {
                                     objectName: "widgetSettingsSection"
                                     title: "DESKTOP WIDGET"
-                                    description: "Keep Today tasks glanceable without opening the main window."
+                                    description: "View Tasks and Appointments in two independently scrolling lists."
                                     CheckBox {
                                         objectName: "widgetEnabledToggle"
                                         text: "Enable Desktop Widget"
@@ -491,10 +562,22 @@ ApplicationWindow {
                                         }
                                     }
                                 }
+                                Loader {
+                                    Layout.fillWidth: true
+                                    active: !!appViewModel.agenda
+                                    visible: active
+                                    sourceComponent: AgendaSettings { sync: appViewModel.agenda }
+                                }
                                 SettingsSection {
                                     objectName: "dataSettingsSection"
                                     title: "LOCAL DATA"
                                     description: "Backups stay on this computer. Replacement is validated before use."
+                                    PourButton {
+                                        visible: appViewModel.hasPrevious
+                                        objectName: "previousTasksButton"
+                                        text: "Previous tasks"
+                                        onClicked: root.openView("previous")
+                                    }
                                     RowLayout {
                                         spacing: Theme.s8
                                         PrimaryButton {

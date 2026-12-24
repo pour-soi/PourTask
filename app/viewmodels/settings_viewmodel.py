@@ -10,6 +10,7 @@ class SettingsViewModel(QObject):
     changed = Signal()
     showWidgetRequested = Signal()
     resetWidgetRequested = Signal()
+    exitRequested = Signal()
 
     def __init__(self, settings: Settings, executable: Path, startup_service=None):
         super().__init__()
@@ -17,7 +18,6 @@ class SettingsViewModel(QObject):
         self.executable = executable
         self.startup_service = startup_service or StartupService(executable)
         self._startup_error = ""
-
     @Property(bool, notify=changed)
     def launchAtStartup(self):
         try:
@@ -56,10 +56,10 @@ class SettingsViewModel(QObject):
     def widgetCompact(self): return bool(self.settings.values["widget_compact"])
     @Property(int, notify=changed)
     def widgetExpandedWidth(self):
-        return int((self.settings.values.get("widget_expanded_size") or {}).get("width", 260))
+        return int((self.settings.values.get("widget_expanded_size") or {}).get("width", 300))
     @Property(int, notify=changed)
     def widgetExpandedHeight(self):
-        return int((self.settings.values.get("widget_expanded_size") or {}).get("height", 160))
+        return max(220, int((self.settings.values.get("widget_expanded_size") or {}).get("height", 430)))
     @Property(bool, notify=changed)
     def widgetAlwaysOnTop(self): return bool(self.settings.values["widget_always_on_top"])
     @Property(bool, notify=changed)
@@ -84,6 +84,10 @@ class SettingsViewModel(QObject):
     @Slot(bool)
     def setMinimizeToTray(self, enabled):
         self.settings.values["close_behavior"] = "tray" if enabled else "exit"; self.settings.save(); self.changed.emit()
+
+    @Slot()
+    def requestExit(self):
+        self.exitRequested.emit()
 
     @Slot(bool)
     def setWidgetEnabled(self, enabled):
@@ -113,7 +117,7 @@ class SettingsViewModel(QObject):
     @Slot(int, int)
     def setWidgetExpandedSize(self, width, height):
         self.settings.values["widget_expanded_size"] = {
-            "width": max(220, width), "height": max(115, height),
+            "width": max(220, width), "height": max(220, height),
         }
         self.settings.save(); self.changed.emit()
 

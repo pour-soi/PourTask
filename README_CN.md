@@ -1,74 +1,56 @@
-# PourTask
+<p align="center">
+  <img src="assets/icons/PourTask-256.png" width="96" alt="PourTask 图标">
+</p>
 
-**当前版本：v1.2.0**
+<h1 align="center">PourTask</h1>
 
-PourTask 是一款面向 Windows 的精致、本地优先桌面任务管理器。它采用安静的 Pour-family 界面，并将收件箱、今天、月份、已完成、搜索和设置作为同一个本地任务数据库的筛选视图。
+<p align="center">
+  Windows 本地名单管理工具 · <a href="README.md">English</a>
+</p>
 
-## 当前支持
+![名单中的 Enroll 和 Exit 两个步骤](docs/images/pourtask-main.png)
 
-- 创建、编辑、完成、恢复和删除任务，以及当前会话内的短时撤销
-- 保存前即可填写备注、计划日期、截止日期和指定月份的完整新建任务表单
-- 美国日期显示与宽容输入、日期日历和指定月份选择器
-- 对任务标题和备注进行不区分大小写的搜索
-- 导出本地备份，以及经过验证的数据替换导入
-- 可选 Windows 系统托盘、开机启动、桌面组件和窗口位置保存
-- 导航、搜索、新建、保存、取消和撤销快捷键
+输入一次姓名，分别在办完 **Enroll** 和 **Exit** 时打勾。PourTask 会记下每一步的日期，即使两个步骤相隔几个月，也能在同一条记录里查看。使用 PourAgenda 的用户还可以单独查看近期预约。
 
-PourTask 当前不提供账户、云同步、协作、提醒、重复任务、附件、优先级、标签或 AI 任务规划。
+## 下载 v2.0.0
 
-## 运行 Windows 发布版本
+- [Windows 安装包](https://github.com/pour-soi/PourTask/releases/download/v2.0.0/PourTask-v2.0.0-Windows-Setup.exe) 安装后可从开始菜单打开。
+- [便携 ZIP](https://github.com/pour-soi/PourTask/releases/download/v2.0.0/PourTask-v2.0.0-Windows.zip) 解压后运行 `PourTask.exe`，请保留旁边的 `_internal` 文件夹。
 
-1. 从最新稳定版 GitHub Release 下载 `PourTask-v1.2.0-Windows-Setup.exe` 或 `PourTask-v1.2.0-Windows.zip`。
-2. 运行安装程序，或将完整便携 ZIP 解压到一个可写文件夹。
-3. 使用便携版本时，在解压后的文件夹中运行 `PourTask.exe`。
+[发布页](https://github.com/pour-soi/PourTask/releases/tag/v2.0.0)提供版本说明和校验文件。对于未签名的安装包，Windows 可能显示未知发布者提示。
 
-请保持完整解压目录，不要仅移动可执行文件而丢下它所需的 `_internal` 运行目录。
+**从 v1 升级前**，请在旧版打开 **Settings → Local Data → Export Backup**，单独保存一份备份。首次运行 v2 会升级本地数据库，旧版无法打开升级后的数据库。旧任务和完成历史可以在 **Settings → Local Data → Previous tasks** 查看。
 
-由于首个版本没有代码签名，Windows 可能显示“未知发布者”提示。
+## 管理名单
 
-## 本地数据
+1. 在 **Tasks** 输入姓名并按回车。重名的两个人各有一条记录。点击姓名可以改名或删除。
+2. 勾选 **Enroll** 后，这个人会排到等待 **Exit** 的名单中。尚未 Enroll 的人排在前面，同一阶段按添加顺序显示。
+3. 勾选 **Exit** 后，记录移入主窗口底部的 **Completed**。如果误勾，展开 Completed 并取消 Exit 即可恢复。
 
-PourTask 将可变数据保存在应用目录之外：
+## 桌面小组件
 
-- 数据库：`%LOCALAPPDATA%\PourTask\data\pourtask.db`
-- 备份：`%LOCALAPPDATA%\PourTask\backups\`
-- 设置：`%LOCALAPPDATA%\PourTask\settings.json`
-- 日志：`%LOCALAPPDATA%\PourTask\logs\`
+<p align="center">
+  <img src="docs/images/pourtask-widget.png" width="390" alt="桌面小组件，上方是名单，下方是预约">
+</p>
 
-更新、移动或删除便携应用目录不会静默删除这些数据。只有在也希望删除任务、设置和备份时，才应手动删除本地数据目录。
+在 **Settings → Desktop Widget** 开启小组件。上半部分显示未完成的名单，可以直接勾选 Enroll 和 Exit。下半部分显示预约。两个区域各显示最多五条，可以分别滚动。
 
-## 从源码运行
+## 查看 PourAgenda 预约
 
-需要 Python 3.12 或更高版本。
+![按时间排列的预约](docs/images/pourtask-appointments.png)
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\scripts\run_dev.ps1
-```
+在 **Settings → PourAgenda Sync** 粘贴由 PourAgenda 单独签发的个人只读凭据，点击 **Connect**。启用自动同步后，应用启动时和运行期间每五分钟刷新一次。**Appointments** 按时间显示正在进行和即将开始的预约，鼠标悬停可查看时间。当前接口不提供私人备注。
 
-## 运行测试
+每个本地数据库请始终连接同一个 PourAgenda 账号。更换凭据、断开连接及同步规则见[使用说明](docs/POURAGENDA-SYNC.md)。
 
-```powershell
-.\scripts\test.ps1
-```
+## 本地数据与隐私
 
-完整发布验证还会运行 Python compilation、QML 加载、QML lint、PyInstaller Windows 构建，以及独立便携目录启动检查。
+两个版本都使用当前 Windows 用户的 `%LOCALAPPDATA%\PourTask` 目录。名单可离线使用，无需账号。断网时仍可查看上次同步的预约。本地修改不会回传到 PourAgenda。应用不收集遥测，也不会自动上传日志。
 
-## 构建 Windows 便携包
+备份可能包含姓名和预约内容，请妥善保管。个人凭据由 Windows 单独保护，不写入数据库和备份。
 
-```powershell
-.\scripts\build_windows.ps1
-```
+## 开发与许可
 
-当前开发构建会生成：
+开发需要 Python 3.12 或更高版本。参见[源码运行与测试说明](README.md#technology)。Windows 打包脚本为 `scripts\build_windows.ps1`。
 
-- `release\PourTask-v1.2.0-Windows\`
-- `release\PourTask-v1.2.0-Windows.zip`
-- `release\PourTask-v1.2.0-Windows.zip.sha256`
-- `release\PourTask-v1.2.0-Windows-Setup.exe`
-- `release\PourTask-v1.2.0-Windows-Setup.exe.sha256`
-
-## 隐私
-
-PourTask 不包含遥测，也不会自动上传日志。日志默认只保留技术诊断信息，不记录完整任务标题或备注。
+本项目采用 [MIT 许可](LICENSE)。

@@ -14,15 +14,19 @@ from app import __version__
 from app.database import Database, TaskRepository
 from app.logging_config import configure_logging
 from app.paths import AppPaths
+from app.services.agenda_client import CredentialStore
+from app.viewmodels.agenda_sync import AgendaSyncViewModel
 from app.settings import Settings
 from app.strings import STRINGS
 from app.viewmodels import AppViewModel
 from app.viewmodels.settings_viewmodel import SettingsViewModel
 from app.platform.desktop_widget import DesktopWidgetController
+from app.platform.graceful_exit import GracefulExitController
 from app.platform.single_instance import SingleInstanceGuard
 from app.platform.startup import StartupService
-from app.platform.tray import create_tray
+from app.platform.tray import create_tray, dispose_tray
 from app.platform.window_geometry import visible_geometry
+
 
 
 def _screen_work_areas():
@@ -50,6 +54,7 @@ def _set_windows_app_id() -> None:
 def run() -> int:
     _set_windows_app_id()
     app = QApplication(sys.argv)
+    exit_controller = GracefulExitController(app)
     app.setApplicationName("PourTask"); app.setApplicationVersion(__version__); app.setOrganizationName("Pour")
     icon_path = _resource_path("assets/icons/PourTask.ico")
     icon = QIcon(str(icon_path))
@@ -64,7 +69,8 @@ def run() -> int:
     settings = Settings(paths.settings)
     try:
         repository = TaskRepository(Database(paths.database))
-        view_model = AppViewModel(repository)
+        agenda = AgendaSyncViewModel(repository.database, settings, CredentialStore(paths.root / "agenda.dpapi"))
+        view_model = AppViewModel(repository, agenda)
     except Exception:
         logging.exception("Database initialization failed")
         return 2
@@ -73,6 +79,8 @@ def run() -> int:
     settings_view_model = SettingsViewModel(
         settings, Path(sys.executable), StartupService(Path(sys.executable))
     )
+    settings_view_model.exitRequested.connect(view_model.requestExit)
+    view_model.exitApproved.connect(exit_controller.request_exit)
     engine.rootContext().setContextProperty("appViewModel", view_model)
     engine.rootContext().setContextProperty("settingsViewModel", settings_view_model)
     engine.rootContext().setContextProperty("strings", STRINGS)
@@ -124,6 +132,7 @@ def run() -> int:
     if saved_maximized and not (startup_launch and tray_available):
         QTimer.singleShot(0, window.showMaximized)
     timer = QTimer(app); timer.setInterval(60_000); timer.timeout.connect(view_model.refresh); timer.start()
+    timer.timeout.connect(view_model.refreshAppointments)
     widget_controller = DesktopWidgetController()
     engine.rootContext().setContextProperty("mainWindow", window)
     engine.load(QUrl.fromLocalFile(str(Path(__file__).parent / "qml" / "DesktopWidget.qml")))
@@ -139,7 +148,7 @@ def run() -> int:
             settings.values.get("widget_geometry"),
             screens,
             widget_default,
-            minimum=(220, 60 if compact else 115),
+            minimum=(220, 60 if compact else 220),
             title_height=48,
             keep_entire_window=False,
         )
@@ -182,7 +191,7 @@ def run() -> int:
             }
             recovered = visible_geometry(
                 current, current_screens, safe_default,
-                minimum=(220, 60 if bool(settings.values.get("widget_compact")) else 115),
+                minimum=(220, 60 if bool(settings.values.get("widget_compact")) else 220),
                 title_height=48,
                 keep_entire_window=False,
             )
@@ -208,12 +217,12 @@ def run() -> int:
 
     def quick_add():
         open_window()
-        view_model.beginNewTask()
+        window.focusName()
 
     instance_guard.activateRequested.connect(open_window)
 
     tray = create_tray(
-        app, icon, open_window, quick_add, app.quit,
+        app, icon, open_window, quick_add, view_model.requestExit,
         widget_controller=widget_controller if widget else None,
     )
     if tray:
@@ -248,6 +257,8 @@ def run() -> int:
         settings.save()
 
     widget_controller.visibleChanged.connect(remember_widget_visibility)
+    # Closing Qt windows during shutdown is not a user request to hide the widget.
+    exit_controller.add_cleanup(lambda: widget_controller.visibleChanged.disconnect(remember_widget_visibility))
 
     def persist_geometry():
         remember_normal_geometry()
@@ -260,5 +271,12 @@ def run() -> int:
                 "width": widget.width(), "height": widget.height(),
             }
         settings.save()
-    app.aboutToQuit.connect(persist_geometry)
+    exit_controller.add_cleanup(agenda.shutdown)
+    exit_controller.add_cleanup(persist_geometry)
+    exit_controller.add_cleanup(timer.stop)
+    exit_controller.add_cleanup(instance_guard.close)
+    if tray:
+        exit_controller.add_cleanup(lambda: dispose_tray(tray))
+    app.aboutToQuit.connect(exit_controller.cleanup)
+    agenda.start()
     return app.exec()

@@ -2,7 +2,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 from PySide6.QtTest import QTest
 
 from app.platform.single_instance import SingleInstanceGuard
@@ -82,7 +82,7 @@ def test_portable_build_is_explicitly_unsupported(tmp_path):
 
 
 def test_startup_invocation_does_not_activate_duplicate_instance():
-    application = QCoreApplication.instance() or QCoreApplication([])
+    application = QApplication.instance() or QApplication([])
     name = f"PourTask.Test.{uuid4()}"
     primary = SingleInstanceGuard(name)
     activated = []

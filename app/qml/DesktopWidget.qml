@@ -10,9 +10,9 @@ ApplicationWindow {
     height: settingsViewModel.widgetCompact
             ? 70 : settingsViewModel.widgetExpandedHeight
     minimumWidth: 220
-    minimumHeight: compact ? 60 : 115
+    minimumHeight: compact ? 60 : 220
     visible: false
-    title: "PourTask Today"
+    title: "PourTask"
     flags: Qt.Tool | Qt.FramelessWindowHint
            | (settingsViewModel.widgetAlwaysOnTop ? Qt.WindowStaysOnTopHint : 0)
     color: "transparent"
@@ -90,11 +90,6 @@ ApplicationWindow {
         pointerInside = false
         hoverExpandTimer.stop()
         scheduleHoverCollapse()
-    }
-    function openTask(taskId) {
-        appViewModel.openDetail(taskId)
-        mainWindow.setEditorCollapsed(false)
-        openMain()
     }
 
     onClosing: function(close) {
@@ -201,11 +196,11 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
 
                 Text {
-                    id: todayLabel
+                    id: tasksLabel
                     anchors.left: brandIcon.right
                     anchors.leftMargin: Theme.s8
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Today"
+                    text: "Tasks"
                     color: Theme.text
                     font.pixelSize: 14
                     font.weight: Font.DemiBold
@@ -221,7 +216,7 @@ ApplicationWindow {
                     fillMode: Image.PreserveAspectFit
                 }
                 Text {
-                    anchors.left: todayLabel.right
+                    anchors.left: tasksLabel.right
                     anchors.leftMargin: Theme.s8
                     anchors.verticalCenter: parent.verticalCenter
                     text: taskList.count
@@ -278,10 +273,10 @@ ApplicationWindow {
             id: footer
             objectName: "widgetFooter"
             visible: !widget.compact
-            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: appointmentsHeader.top
             anchors.leftMargin: Theme.s8
             anchors.rightMargin: Theme.s8
-            anchors.bottomMargin: Theme.s4
+            anchors.bottomMargin: Theme.s8
             height: Theme.compactControlHeight
             z: 3
             radius: Theme.rSmall
@@ -292,8 +287,8 @@ ApplicationWindow {
                 objectName: "widgetAddTaskButton"
                 anchors.fill: parent
                 visible: !widget.quickAddActive
-                text: "+  Add task"
-                Accessible.name: "Add a task for today"
+                text: "+  Add name"
+                Accessible.name: "Add name"
                 contentItem: Text {
                     text: addTaskButton.text
                     color: addTaskButton.hovered ? Theme.accentHover : Theme.accent
@@ -313,19 +308,19 @@ ApplicationWindow {
                 objectName: "widgetQuickAdd"
                 visible: widget.quickAddActive
                 anchors.fill: parent
-                placeholderText: "Task for today"
-                Accessible.name: "Add a task for today"
+                placeholderText: "Name"
+                Accessible.name: "Add name"
                 onActiveFocusChanged: if (!activeFocus) widget.scheduleHoverCollapse()
                 onTextEdited: widget.quickAddError = ""
                 onAccepted: {
                     if (text.trim() === "")
                         return
-                    if (appViewModel.addTodayTask(text)) {
+                    if (appViewModel.addPerson(text)) {
                         text = ""
                         widget.quickAddError = ""
                         widget.quickAddActive = false
                     } else {
-                        widget.quickAddError = "Enter a task title."
+                        widget.quickAddError = "Enter a name."
                     }
                 }
                 Keys.onEscapePressed: widget.cancelQuickAdd()
@@ -346,29 +341,65 @@ ApplicationWindow {
             z: 4
         }
 
-        ListView {
-            id: taskList
-            objectName: "widgetTaskList"
+        Item {
+            id: columns
             visible: !widget.compact
-            opacity: 1
+            anchors.left: footer.left
+            anchors.right: footer.right
+            anchors.top: header.bottom
+            height: 18
+            readonly property int stageWidth: 48
+            Text {
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.s4
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Name"
+                font.pixelSize: Theme.metadata
+                color: Theme.secondary
+            }
+            Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                Repeater {
+                    model: ["Enroll", "Exit"]
+                    Text {
+                        width: columns.stageWidth
+                        text: modelData
+                        horizontalAlignment: Text.AlignHCenter
+                        font.pixelSize: Theme.metadata
+                        color: Theme.secondary
+                    }
+                }
+            }
+        }
+
+        component WidgetList: StableListView {
+            required property real availableHeight
+            readonly property int rowHeight: availableHeight < 2 * Theme.widgetTaskRowHeight
+                    ? Math.max(22, Math.floor(availableHeight / 2))
+                    : Math.min(48, Math.max(Theme.widgetTaskRowHeight, Math.floor(availableHeight / 5)))
+            visible: !widget.compact
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.top: header.bottom
-            anchors.bottom: quickAddErrorText.visible
-                            ? quickAddErrorText.top : footer.top
             anchors.leftMargin: Theme.s8
             anchors.rightMargin: Theme.s8
-            anchors.topMargin: Theme.s4
-            anchors.bottomMargin: Theme.s4
-            model: appViewModel.todayTasks
-            spacing: 1
+            height: Math.max(1, Math.min(5, Math.floor(availableHeight / rowHeight))) * rowHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+        }
+        WidgetList {
+            id: taskList
+            objectName: "widgetTaskList"
+            anchors.top: columns.bottom
+            availableHeight: (quickAddErrorText.visible ? quickAddErrorText.y : footer.y) - y - Theme.s4
+            rows: appViewModel.people
             z: 2
             delegate: WidgetTaskRow {
+                height: taskList.rowHeight
+                stageWidth: columns.stageWidth
                 onInteractionChanged: active => widget.controlPressed = active
-                onToggled: value => appViewModel.setCompleted(taskId, value)
-                onOpened: widget.openTask(taskId)
+                onEnrollChangedByUser: value => appViewModel.setEnrolled(modelData.taskId, value)
+                onExitChangedByUser: value => appViewModel.setExited(modelData.taskId, value)
             }
             Text {
                 objectName: "widgetEmptyState"
@@ -376,7 +407,102 @@ ApplicationWindow {
                 anchors.topMargin: 6
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: taskList.count === 0
-                text: "No tasks for today"
+                text: "No active tasks"
+                color: Theme.secondary
+                font.pixelSize: Theme.bodyText
+            }
+        }
+
+        Item {
+            id: appointmentsHeader
+            visible: !widget.compact
+            y: Math.floor(widget.height / 2) + Theme.widgetHeaderHeight
+            height: Theme.widgetHeaderHeight + Theme.s4
+            anchors.left: header.left
+            anchors.right: header.right
+            Rectangle { width: parent.width; height: 1; color: Theme.border }
+            Text {
+                id: appointmentsTitle
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.s4
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Appointments"
+                color: Theme.text
+                font.pixelSize: 14
+                font.weight: Font.DemiBold
+            }
+            Text {
+                anchors.left: appointmentsTitle.right
+                anchors.leftMargin: Theme.s8
+                anchors.verticalCenter: parent.verticalCenter
+                text: appointmentList.count
+                color: Theme.accent
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+            }
+        }
+
+        WidgetList {
+            id: appointmentList
+            objectName: "widgetAppointmentList"
+            anchors.top: appointmentsHeader.bottom
+            availableHeight: widget.height - y - Theme.s4
+            rows: appViewModel.appointments
+            onMovementEnded: {
+                if (atYEnd && count && model[count - 1].nextMonth)
+                    appViewModel.loadMoreAppointments()
+            }
+            delegate: Rectangle {
+                id: appointment
+                required property var modelData
+                property bool expanded: false
+                width: appointmentList.width
+                height: appointmentList.rowHeight + (expanded ? note.implicitHeight + Theme.s8 : 0)
+                color: area.containsMouse ? Theme.hover : "transparent"
+                radius: Theme.rSmall
+                Text {
+                    id: title
+                    objectName: "widgetAppointmentTitle"
+                    width: appointment.width - Theme.s12
+                    x: Theme.s4
+                    height: appointmentList.rowHeight
+                    text: appointment.modelData.title
+                    textFormat: Text.PlainText
+                    font.pixelSize: Theme.bodyText
+                    color: Theme.text
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                    verticalAlignment: Text.AlignVCenter
+                }
+                Text {
+                    id: note
+                    visible: appointment.expanded
+                    anchors.top: title.bottom
+                    anchors.left: title.left
+                    width: title.width
+                    text: appointment.modelData.note
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: Theme.secondary
+                    font.pixelSize: Theme.metadata
+                }
+                MouseArea {
+                    id: area
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: appointment.modelData.note ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: if (appointment.modelData.note) appointment.expanded = !appointment.expanded
+                    ToolTip.visible: containsMouse
+                    ToolTip.text: appointment.modelData.whenText
+                }
+            }
+            Text {
+                objectName: "widgetNoAppointments"
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.topMargin: 6
+                visible: appointmentList.count === 0
+                text: "No upcoming appointments"
                 color: Theme.secondary
                 font.pixelSize: Theme.bodyText
             }

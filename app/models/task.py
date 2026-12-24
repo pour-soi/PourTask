@@ -16,3 +16,4 @@ class Task:
     created_at: datetime | None = None
     updated_at: datetime | None = None
     completed_at: datetime | None = None
+    agenda_time: str = ""

@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.0.0 - 2026-12-24
+
+### Tasks
+
+- Add a name once and record the local dates of Enroll and Exit independently. People awaiting enrollment appear first.
+- Find finished entries under Completed in the main window. Clear Exit to return someone to the active list.
+- Use the desktop widget to update names' progress and view appointments in two independently scrolling sections.
+
+### Optional PourAgenda connection
+
+- View ongoing and upcoming appointments, including recurring events and individual changes or cancellations.
+- Refresh on startup, every five minutes while running, or on demand. Offline access uses the last successful import.
+- Keep the personal read token in Windows-protected storage. The connection is read-only and never sends local task changes to PourAgenda.
+
+### Upgrading from v1
+
+- Before starting v2, use **Settings → Local Data → Export Backup** in v1. Keep that backup for use with v1 because the database upgrade is one-way.
+- Find your original tasks and completion history under **Settings → Local Data → Previous tasks**. They stay separate from the new name list.
+
 ## v1.2.0 - 2026-07-28
 
 PourTask 1.2.0 is the stable culmination of the 1.2 validation cycle, focused on responsive desktop layouts, a practical Today widget, stronger Windows integration, and a cohesive commercial-quality interface.
